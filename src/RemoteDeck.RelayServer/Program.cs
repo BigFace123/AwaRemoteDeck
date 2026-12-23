@@ -95,13 +95,24 @@ var embeddedProvider = new ManifestEmbeddedFileProvider(Assembly.GetExecutingAss
 app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = embeddedProvider });
 app.UseStaticFiles(new StaticFileOptions { FileProvider = embeddedProvider });
 
+// Helper for zero-reflection AOT-safe JSON responses.
+static async Task WriteJsonAsync<T>(HttpContext ctx, T value, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> typeInfo, int statusCode = StatusCodes.Status200OK) {
+    ctx.Response.StatusCode = statusCode;
+    ctx.Response.ContentType = "application/json; charset=utf-8";
+    await JsonSerializer.SerializeAsync(ctx.Response.Body, value, typeInfo, ctx.RequestAborted);
+}
+
 // Minimal container health check (no version or internal state leaked).
-app.MapGet("/healthz", () => Results.Text("OK", "text/plain"));
+app.MapGet("/healthz", (RequestDelegate)(async ctx => {
+    ctx.Response.StatusCode = StatusCodes.Status200OK;
+    ctx.Response.ContentType = "text/plain";
+    await ctx.Response.WriteAsync("OK", ctx.RequestAborted);
+}));
 
 // Relay WebSocket endpoint.
-app.Map("/ws/relay", async (HttpContext context) => {
+app.Map("/ws/relay", (RequestDelegate)(async context => {
     await wsHandler.HandleAsync(context);
-});
+}));
 
 // Admin authentication & API.
 bool IsAdminAuthenticated(HttpContext ctx) =>
@@ -147,13 +158,16 @@ AdminOverviewSnapshot BuildSnapshot(string? logCategory = null) {
         DateTimeOffset.UtcNow.ToUnixTimeSeconds());
 }
 
-app.MapGet("/api/admin/me", (HttpContext ctx) => {
-    return IsAdminAuthenticated(ctx)
-        ? Results.Json(new AdminLoginResponse(true), AdminApiJsonContext.Default.AdminLoginResponse)
-        : Results.Unauthorized();
-});
+app.MapGet("/api/admin/me", (RequestDelegate)(async ctx => {
+    if (!IsAdminAuthenticated(ctx)) {
+        ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return;
+    }
 
-app.MapPost("/api/admin/login", async (HttpContext ctx) => {
+    await WriteJsonAsync(ctx, new AdminLoginResponse(true), AdminApiJsonContext.Default.AdminLoginResponse);
+}));
+
+app.MapPost("/api/admin/login", (RequestDelegate)(async ctx => {
     var remoteIp = ctx.Connection.RemoteIpAddress;
     string key = IpBanGuard.NormalizeKey(remoteIp);
 
@@ -162,20 +176,24 @@ app.MapPost("/api/admin/login", async (HttpContext ctx) => {
         req = await JsonSerializer.DeserializeAsync(ctx.Request.Body, AdminApiJsonContext.Default.AdminLoginRequest, ctx.RequestAborted);
     } catch (JsonException) {
         ipBan.RecordFailure(remoteIp, "管理台登录 JSON 无效");
-        return Results.BadRequest(new AdminLoginResponse(false, "请求格式无效"));
+        await WriteJsonAsync(ctx, new AdminLoginResponse(false, "请求格式无效"), AdminApiJsonContext.Default.AdminLoginResponse, StatusCodes.Status400BadRequest);
+        return;
     }
 
     var status = totpAuth.VerifyCode(req?.Code, key);
     if (status == TotpVerifyStatus.CooldownActive) {
-        return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+        ctx.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        return;
     }
 
     if (status != TotpVerifyStatus.Success) {
         ipBan.RecordFailure(remoteIp, status == TotpVerifyStatus.ReplayRejected ? "TOTP 重放" : "TOTP 验证失败");
-        return Results.Json(
+        await WriteJsonAsync(
+            ctx,
             new AdminLoginResponse(false, "动态口令无效或已过期"),
             AdminApiJsonContext.Default.AdminLoginResponse,
-            statusCode: StatusCodes.Status401Unauthorized);
+            StatusCodes.Status401Unauthorized);
+        return;
     }
 
     string token = totpAuth.CreateSession();
@@ -187,27 +205,30 @@ app.MapPost("/api/admin/login", async (HttpContext ctx) => {
         MaxAge = TimeSpan.FromHours(configStore.Current.AdminTotp.SessionHours)
     };
     ctx.Response.Cookies.Append(AdminCookieName, token, cookieOptions);
-    return Results.Json(new AdminLoginResponse(true), AdminApiJsonContext.Default.AdminLoginResponse);
-});
+    await WriteJsonAsync(ctx, new AdminLoginResponse(true), AdminApiJsonContext.Default.AdminLoginResponse);
+}));
 
-app.MapPost("/api/admin/logout", (HttpContext ctx) => {
+app.MapPost("/api/admin/logout", (RequestDelegate)(ctx => {
     if (ctx.Request.Cookies.TryGetValue(AdminCookieName, out string? token)) {
         totpAuth.RevokeSession(token);
     }
 
     ctx.Response.Cookies.Delete(AdminCookieName, new CookieOptions { Path = "/" });
-    return Results.Ok();
-});
+    ctx.Response.StatusCode = StatusCodes.Status200OK;
+    return Task.CompletedTask;
+}));
 
-app.MapGet("/api/admin/overview", (HttpContext ctx, string? category) => {
+app.MapGet("/api/admin/overview", (RequestDelegate)(async ctx => {
     if (!IsAdminAuthenticated(ctx)) {
-        return Results.Unauthorized();
+        ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return;
     }
 
-    return Results.Json(BuildSnapshot(category), AdminApiJsonContext.Default.AdminOverviewSnapshot);
-});
+    string? category = ctx.Request.Query["category"].FirstOrDefault();
+    await WriteJsonAsync(ctx, BuildSnapshot(category), AdminApiJsonContext.Default.AdminOverviewSnapshot);
+}));
 
-app.MapGet("/api/admin/events", async (HttpContext ctx) => {
+app.MapGet("/api/admin/events", (RequestDelegate)(async ctx => {
     if (!IsAdminAuthenticated(ctx)) {
         ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
         return;
@@ -227,31 +248,35 @@ app.MapGet("/api/admin/events", async (HttpContext ctx) => {
             break;
         }
     }
-});
+}));
 
-app.MapPost("/api/admin/pair-toggle", async (HttpContext ctx) => {
+app.MapPost("/api/admin/pair-toggle", (RequestDelegate)(async ctx => {
     if (!IsAdminAuthenticated(ctx)) {
-        return Results.Unauthorized();
+        ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return;
     }
 
     var req = await JsonSerializer.DeserializeAsync(ctx.Request.Body, AdminApiJsonContext.Default.TogglePairRequest, ctx.RequestAborted);
     if (req is null) {
-        return Results.BadRequest();
+        ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
+        return;
     }
 
     configStore.Update(c => c.AllowNewPairCodes = req.AllowNewPairCodes);
     audit.Add("config", req.AllowNewPairCodes ? "已开启「允许生成新配对码」" : "已暂停「允许生成新配对码」");
-    return Results.Json(BuildSnapshot(), AdminApiJsonContext.Default.AdminOverviewSnapshot);
-});
+    await WriteJsonAsync(ctx, BuildSnapshot(), AdminApiJsonContext.Default.AdminOverviewSnapshot);
+}));
 
-app.MapPost("/api/admin/bandwidth", async (HttpContext ctx) => {
+app.MapPost("/api/admin/bandwidth", (RequestDelegate)(async ctx => {
     if (!IsAdminAuthenticated(ctx)) {
-        return Results.Unauthorized();
+        ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return;
     }
 
     var req = await JsonSerializer.DeserializeAsync(ctx.Request.Body, AdminApiJsonContext.Default.UpdateBandwidthRequest, ctx.RequestAborted);
     if (req is null) {
-        return Results.BadRequest();
+        ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
+        return;
     }
 
     configStore.Update(c => {
@@ -259,17 +284,19 @@ app.MapPost("/api/admin/bandwidth", async (HttpContext ctx) => {
         c.FileMinSharePercent = Math.Clamp(req.FileMinSharePercent, 5, 50);
     });
     audit.Add("config", $"已更新限速策略：{configStore.Current.GlobalBandwidthKbps} Kbps，文件保底 {configStore.Current.FileMinSharePercent}%");
-    return Results.Json(BuildSnapshot(), AdminApiJsonContext.Default.AdminOverviewSnapshot);
-});
+    await WriteJsonAsync(ctx, BuildSnapshot(), AdminApiJsonContext.Default.AdminOverviewSnapshot);
+}));
 
-app.MapPost("/api/admin/ban-policy", async (HttpContext ctx) => {
+app.MapPost("/api/admin/ban-policy", (RequestDelegate)(async ctx => {
     if (!IsAdminAuthenticated(ctx)) {
-        return Results.Unauthorized();
+        ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return;
     }
 
     var req = await JsonSerializer.DeserializeAsync(ctx.Request.Body, AdminApiJsonContext.Default.UpdateBanPolicyRequest, ctx.RequestAborted);
     if (req is null) {
-        return Results.BadRequest();
+        ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
+        return;
     }
 
     configStore.Update(c => {
@@ -280,35 +307,41 @@ app.MapPost("/api/admin/ban-policy", async (HttpContext ctx) => {
         c.IpBan.BanTiersMinutes = tiers;
     });
     audit.Add("config", $"已更新防爆破策略：窗口 {configStore.Current.IpBan.WindowSeconds}s，阈值 {configStore.Current.IpBan.MaxFailures}，首档封禁 {configStore.Current.IpBan.BanTiersMinutes[0]}m");
-    return Results.Json(BuildSnapshot(), AdminApiJsonContext.Default.AdminOverviewSnapshot);
-});
+    await WriteJsonAsync(ctx, BuildSnapshot(), AdminApiJsonContext.Default.AdminOverviewSnapshot);
+}));
 
-app.MapPost("/api/admin/sessions/{id}/disconnect", async (HttpContext ctx, string id) => {
+app.MapPost("/api/admin/sessions/{id}/disconnect", (RequestDelegate)(async ctx => {
     if (!IsAdminAuthenticated(ctx)) {
-        return Results.Unauthorized();
+        ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return;
     }
 
+    string id = ctx.Request.RouteValues["id"]?.ToString() ?? string.Empty;
     await sessions.CloseSessionAsync(id, "管理员强制断开", byAdmin: true);
-    return Results.Json(BuildSnapshot(), AdminApiJsonContext.Default.AdminOverviewSnapshot);
-});
+    await WriteJsonAsync(ctx, BuildSnapshot(), AdminApiJsonContext.Default.AdminOverviewSnapshot);
+}));
 
-app.MapPost("/api/admin/pair-codes/{code}/revoke", (HttpContext ctx, string code) => {
+app.MapPost("/api/admin/pair-codes/{code}/revoke", (RequestDelegate)(async ctx => {
     if (!IsAdminAuthenticated(ctx)) {
-        return Results.Unauthorized();
+        ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return;
     }
 
+    string code = ctx.Request.RouteValues["code"]?.ToString() ?? string.Empty;
     pairCodes.Revoke(code);
-    return Results.Json(BuildSnapshot(), AdminApiJsonContext.Default.AdminOverviewSnapshot);
-});
+    await WriteJsonAsync(ctx, BuildSnapshot(), AdminApiJsonContext.Default.AdminOverviewSnapshot);
+}));
 
-app.MapPost("/api/admin/bans/unban", (HttpContext ctx, string key) => {
+app.MapPost("/api/admin/bans/unban", (RequestDelegate)(async ctx => {
     if (!IsAdminAuthenticated(ctx)) {
-        return Results.Unauthorized();
+        ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return;
     }
 
+    string key = ctx.Request.Query["key"].FirstOrDefault() ?? string.Empty;
     ipBan.Unban(key);
-    return Results.Json(BuildSnapshot(), AdminApiJsonContext.Default.AdminOverviewSnapshot);
-});
+    await WriteJsonAsync(ctx, BuildSnapshot(), AdminApiJsonContext.Default.AdminOverviewSnapshot);
+}));
 
 // Graceful shutdown & periodic cleanup.
 var cleanupTimer = new Timer(_ => {
