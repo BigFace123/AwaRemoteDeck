@@ -4,7 +4,8 @@
     <RootNamespace>RemoteDeck.Input</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="SharpHook" />
+    <!-- On Windows, use built-in Win32 SendInput (user32.dll) so NativeAOT publishes a pure single-file .exe with no companion DLL. -->
+    <PackageReference Include="SharpHook" Condition="!$(RuntimeIdentifier.StartsWith('win'))" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\RemoteDeck.Protocol\RemoteDeck.Protocol.csproj" />
