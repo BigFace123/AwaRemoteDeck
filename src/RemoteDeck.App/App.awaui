@@ -1,0 +1,452 @@
+@using AwAUI.Shadcn
+@using AwAUI.Icons.Lucide
+
+<div class="flex h-full w-full flex-col bg-background text-foreground">
+    @if (HostSessionActive && View != AppView.Host)
+    {
+        <div class="flex items-center justify-between border-b border-border bg-card px-4 py-2">
+            <div class="flex items-center gap-2">
+                <Badge Variant="BadgeVariant.Destructive">正在被远程协助</Badge>
+                <text class="text-sm">当前电脑正在共享桌面与控制权</text>
+            </div>
+            <div class="flex items-center gap-2">
+                <Button Variant="ButtonVariant.Outline" Size="ButtonSize.Sm" @onclick="GoHost">返回被控</Button>
+                <Button Variant="ButtonVariant.Destructive" Size="ButtonSize.Sm" @onclick="DisconnectHostSession">立即断开</Button>
+            </div>
+        </div>
+    }
+
+    @if (View == AppView.RoleSelect)
+    {
+        <div class="flex flex-1 flex-col items-center justify-center gap-6 p-8">
+            <div class="flex flex-col items-center gap-1">
+                <text class="text-2xl font-semibold">RemoteDeck</text>
+                <text class="text-sm text-muted-foreground">临时远程协助与双向文件传输，关闭窗口即刻断开</text>
+            </div>
+
+            <div class="flex flex-row gap-4">
+                <Card Class="w-72 cursor-pointer" @onclick="GoController">
+                    <CardHeader>
+                        <CardTitle>我是主控</CardTitle>
+                        <CardDescription>输入配对码，远程协助他人或发送文件</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <Button Variant="ButtonVariant.Default" Class="w-full" @onclick="GoController">进入主控</Button>
+                    </CardContent>
+                </Card>
+
+                <Card Class="w-72 cursor-pointer" @onclick="GoHost">
+                    <CardHeader>
+                        <CardTitle>我是被控</CardTitle>
+                        <CardDescription>生成临时配对码，让别人协助这台电脑</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <Button Variant="ButtonVariant.Outline" Class="w-full" @onclick="GoHost">进入被控</Button>
+                    </CardContent>
+                </Card>
+            </div>
+
+            <div class="flex items-center gap-6">
+                <div class="flex items-center gap-2">
+                    <Checkbox Checked="@RememberRole" CheckedChanged="OnRememberRoleChanged" />
+                    <text class="text-sm text-muted-foreground">记住我的选择，下次直接进入</text>
+                </div>
+                <Button Variant="ButtonVariant.Ghost" Size="ButtonSize.Sm" @onclick="OpenSettings">
+                    <Icon Document="@LucideIcons.Settings" Size="16px" /> 设置
+                </Button>
+            </div>
+        </div>
+    }
+    else if (View == AppView.ControllerConnect)
+    {
+        <div class="flex h-full flex-col">
+            <div class="flex items-center justify-between border-b border-border bg-card px-5 py-3">
+                <div class="flex items-center gap-3">
+                    <text class="font-semibold">RemoteDeck · 主控</text>
+                    <Badge Variant="BadgeVariant.Secondary">@RelayStatusText</Badge>
+                    @if (SoftwareRender)
+                    {
+                        <Badge Variant="BadgeVariant.Outline">兼容模式</Badge>
+                    }
+                </div>
+                <div class="flex items-center gap-2">
+                    <Button Variant="ButtonVariant.Ghost" Size="ButtonSize.Sm" @onclick="GoHost">切到被控</Button>
+                    <Button Variant="ButtonVariant.Outline" Size="ButtonSize.Sm" @onclick="OpenSettings">
+                        <Icon Document="@LucideIcons.Settings" Size="14px" /> 设置
+                    </Button>
+                </div>
+            </div>
+
+            <div class="flex flex-1 flex-col items-center justify-center p-8">
+                <Card Class="w-full max-w-md">
+                    <CardHeader>
+                        <CardTitle>输入临时配对码</CardTitle>
+                        <CardDescription>向对方获取 9 位临时协助码以发起连接</CardDescription>
+                    </CardHeader>
+                    <CardContent Class="flex flex-col gap-4">
+                        <Input Value="@TargetPairCode" ValueChanged="OnTargetPairCodeChanged" Placeholder="例如 123 456 789" />
+                        @if (ConnectError.Length > 0)
+                        {
+                            <text class="text-sm text-destructive">@ConnectError</text>
+                        }
+                        <Button Variant="ButtonVariant.Default" Class="w-full" @onclick="StartRemoteSession">连接</Button>
+                    </CardContent>
+                </Card>
+            </div>
+        </div>
+    }
+    else if (View == AppView.ControllerSession)
+    {
+        <div class="flex h-full flex-col bg-background">
+            <!-- Permanent fixed top control bar (no auto-hide on hover) -->
+            <div class="flex items-center justify-between border-b border-border bg-card px-4 py-2">
+                <div class="flex items-center gap-3">
+                    <text class="text-sm font-medium">临时协助</text>
+                    <Badge Variant="BadgeVariant.Secondary">@MetricsText</Badge>
+                    @if (ViewOnly)
+                    {
+                        <Badge Variant="BadgeVariant.Outline">只看模式</Badge>
+                    }
+                </div>
+                <div class="flex items-center gap-2">
+                    <Button Variant="ButtonVariant.Outline" Size="ButtonSize.Sm" @onclick="ToggleScaleMode">@ScaleLabel</Button>
+                    <Button Variant="ButtonVariant.Outline" Size="ButtonSize.Sm" @onclick="ToggleCursorMode">@CursorLabel</Button>
+                    <Button Variant="ButtonVariant.Outline" Size="ButtonSize.Sm" @onclick="ToggleViewOnly">只看模式</Button>
+                    <Button Variant="ButtonVariant.Default" Size="ButtonSize.Sm" @onclick="OpenFileWindow">
+                        文件传输 (@ActiveTransferCount)
+                    </Button>
+                    <Button Variant="ButtonVariant.Destructive" Size="ButtonSize.Sm" @onclick="DisconnectControllerSession">断开</Button>
+                </div>
+            </div>
+
+            <div class="flex flex-1 items-center justify-center p-4">
+                <div class="flex h-full w-full items-center justify-center rounded-md border border-border bg-muted">
+                    <div class="flex flex-col items-center gap-2">
+                        <text class="text-sm font-medium">远端桌面画布已就绪（Synthetic / 64×64 脏块管线）</text>
+                        <text class="text-xs text-muted-foreground">按 Right Ctrl 释放键盘捕获 · 点击上方「文件传输」主动发送文件</text>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+    else if (View == AppView.Host)
+    {
+        <div class="flex h-full flex-col">
+            <div class="flex items-center justify-between border-b border-border bg-card px-5 py-3">
+                <div class="flex items-center gap-3">
+                    <text class="font-semibold">RemoteDeck · 被控</text>
+                    @if (HostSessionActive)
+                    {
+                        <Badge Variant="BadgeVariant.Destructive">正在被远程协助</Badge>
+                    }
+                    else
+                    {
+                        <Badge Variant="BadgeVariant.Secondary">等待接入</Badge>
+                    }
+                </div>
+                <div class="flex items-center gap-2">
+                    <Button Variant="ButtonVariant.Ghost" Size="ButtonSize.Sm" @onclick="GoController">切到主控</Button>
+                    <Button Variant="ButtonVariant.Outline" Size="ButtonSize.Sm" @onclick="OpenSettings">设置</Button>
+                </div>
+            </div>
+
+            <div class="flex flex-1 flex-col items-center justify-center p-8">
+                @if (ServerUrl.Length == 0)
+                {
+                    <Card Class="w-full max-w-md">
+                        <CardHeader>
+                            <CardTitle>粘贴中继地址</CardTitle>
+                            <CardDescription>首次使用未内置默认地址，请粘贴协助方提供的地址</CardDescription>
+                        </CardHeader>
+                        <CardContent Class="flex flex-col gap-4">
+                            <Input Value="@DraftServerUrl" ValueChanged="OnDraftServerUrlChanged" Placeholder="wss://relay.example.com:9443" />
+                            <Button Variant="ButtonVariant.Default" Class="w-full" @onclick="SaveInitialServerUrl">继续</Button>
+                        </CardContent>
+                    </Card>
+                }
+                else if (HostSessionActive)
+                {
+                    <Card Class="w-full max-w-md">
+                        <CardHeader>
+                            <CardTitle>正在被远程协助</CardTitle>
+                            <CardDescription>你可以随时收回控制权、发送文件或立即断开连接</CardDescription>
+                        </CardHeader>
+                        <CardContent Class="flex flex-row items-center gap-2">
+                            <Button Variant="ButtonVariant.Outline" @onclick="OpenFileWindow">文件传输 (@ActiveTransferCount)</Button>
+                            <Button Variant="ButtonVariant.Destructive" @onclick="DisconnectHostSession">立即断开</Button>
+                        </CardContent>
+                    </Card>
+                }
+                else
+                {
+                    <Card Class="w-full max-w-md">
+                        <CardHeader>
+                            <CardTitle>临时协助码</CardTitle>
+                            <CardDescription>将下方协助码告知对方即可开始协助</CardDescription>
+                        </CardHeader>
+                        <CardContent Class="flex flex-col items-center gap-4">
+                            <text class="text-3xl font-semibold">@LocalPairCode</text>
+                            <text class="text-xs text-muted-foreground">有效期剩余 @PairTtlText · 关闭此窗口即刻断开并停止被控</text>
+                            <div class="flex flex-row gap-2">
+                                <Button Variant="ButtonVariant.Default" @onclick="CopyPairCode">复制</Button>
+                                <Button Variant="ButtonVariant.Outline" @onclick="RefreshPairCode">刷新配对码</Button>
+                                <Button Variant="ButtonVariant.Outline" @onclick="OpenFileWindow">文件传输</Button>
+                            </div>
+                            <Button Variant="ButtonVariant.Secondary" Size="ButtonSize.Sm" @onclick="SimulateIncomingAssist">模拟收到协助请求</Button>
+                        </CardContent>
+                    </Card>
+                }
+            </div>
+        </div>
+    }
+
+    <!-- Shared File Transfer Overlay -->
+    <Dialog Open="@FileWindowOpen" OpenChanged="OnFileWindowOpenChanged">
+        <DialogContent>
+            <DialogHeader>
+                <DialogTitle>文件传输</DialogTitle>
+                <DialogDescription>关闭此窗口不会中断正在进行的后台传输</DialogDescription>
+            </DialogHeader>
+            <div class="flex flex-col gap-4 py-2">
+                <div class="flex flex-col gap-2">
+                    <div class="flex items-center justify-between">
+                        <text class="text-sm font-medium">待发送列表 (@PendingFiles.Count)</text>
+                        <div class="flex gap-2">
+                            <Button Variant="ButtonVariant.Outline" Size="ButtonSize.Sm" @onclick="ClearPendingFiles">清空</Button>
+                            <Button Variant="ButtonVariant.Default" Size="ButtonSize.Sm" @onclick="SendPendingFiles">发送</Button>
+                        </div>
+                    </div>
+                    @if (PendingFiles.Count == 0)
+                    {
+                        <text class="text-xs text-muted-foreground">暂无待发文件，可点击添加或直接拖入</text>
+                    }
+                    else
+                    {
+                        @foreach (var f in PendingFiles)
+                        {
+                            <div @key="f.Id" class="flex items-center justify-between rounded-md border border-border px-3 py-2">
+                                <text class="text-sm">@f.Name</text>
+                                <text class="text-xs text-muted-foreground">@f.SizeLabel</text>
+                            </div>
+                        }
+                    }
+                </div>
+
+                <Separator Orientation="SeparatorOrientation.Horizontal" />
+
+                <div class="flex flex-col gap-2">
+                    <text class="text-sm font-medium">传输任务 (@TransferTasks.Count)</text>
+                    @if (TransferTasks.Count == 0)
+                    {
+                        <text class="text-xs text-muted-foreground">当前无进行中或已完成的传输任务</text>
+                    }
+                    else
+                    {
+                        @foreach (var t in TransferTasks)
+                        {
+                            <div @key="t.Id" class="flex items-center justify-between rounded-md border border-border px-3 py-2">
+                                <text class="text-sm">@t.Direction · @t.Name</text>
+                                <text class="text-xs text-muted-foreground">@t.StatusLabel</text>
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+        </DialogContent>
+    </Dialog>
+
+    <!-- Host Incoming Consent Modal -->
+    <Dialog Open="@ConsentModalOpen" OpenChanged="OnConsentModalOpenChanged">
+        <DialogContent>
+            <DialogHeader>
+                <DialogTitle>收到远程协助请求</DialogTitle>
+                <DialogDescription>请确认是否允许对方访问这台电脑</DialogDescription>
+            </DialogHeader>
+            <div class="flex flex-col gap-3 py-2">
+                <div class="flex items-center justify-between">
+                    <text class="text-sm">允许键鼠控制（含纯文本剪贴板同步）</text>
+                    <Switch Checked="@AllowControl" CheckedChanged="OnAllowControlChanged" />
+                </div>
+                <div class="flex items-center justify-between">
+                    <text class="text-sm">允许向我选定的目录发送文件</text>
+                    <Switch Checked="@AllowFileReceive" CheckedChanged="OnAllowFileReceiveChanged" />
+                </div>
+            </div>
+            <DialogFooter>
+                <Button Variant="ButtonVariant.Outline" @onclick="DenyAssist">拒绝</Button>
+                <Button Variant="ButtonVariant.Default" @onclick="ApproveAssist">允许控制</Button>
+            </DialogFooter>
+        </DialogContent>
+    </Dialog>
+
+    <!-- Settings Modal -->
+    <Dialog Open="@SettingsOpen" OpenChanged="OnSettingsOpenChanged">
+        <DialogContent>
+            <DialogHeader>
+                <DialogTitle>设置</DialogTitle>
+                <DialogDescription>最少必要参数配置</DialogDescription>
+            </DialogHeader>
+            <div class="flex flex-col gap-4 py-2">
+                <div class="flex flex-col gap-1">
+                    <text class="text-sm font-medium">中继地址</text>
+                    <Input Value="@DraftServerUrl" ValueChanged="OnDraftServerUrlChanged" Placeholder="wss://relay.example.com:9443" />
+                </div>
+                <div class="flex items-center justify-between">
+                    <text class="text-sm">兼容模式（强制软件渲染）</text>
+                    <Switch Checked="@SoftwareRender" CheckedChanged="OnSoftwareRenderChanged" />
+                </div>
+            </div>
+            <DialogFooter>
+                <Button Variant="ButtonVariant.Outline" @onclick="CloseSettings">取消</Button>
+                <Button Variant="ButtonVariant.Default" @onclick="SaveSettings">保存</Button>
+            </DialogFooter>
+        </DialogContent>
+    </Dialog>
+</div>
+
+@code {
+    enum AppView {
+        RoleSelect,
+        ControllerConnect,
+        ControllerSession,
+        Host
+    }
+
+    sealed record FileRow(Guid Id, string Name, string SizeLabel);
+    sealed record TransferRow(Guid Id, string Direction, string Name, string StatusLabel);
+
+    [State] AppView _view = AppView.RoleSelect;
+    [State] bool _rememberRole;
+    [State] string _serverUrl = string.Empty;
+    [State] string _draftServerUrl = string.Empty;
+    [State] string _relayStatusText = "未连接中继";
+    [State] string _targetPairCode = string.Empty;
+    [State] string _connectError = string.Empty;
+
+    [State] string _localPairCode = "482 193 705";
+    [State] string _pairTtlText = "04:58";
+    [State] bool _hostSessionActive;
+    [State] bool _consentModalOpen;
+    [State] bool _allowControl = true;
+    [State] bool _allowFileReceive = true;
+
+    [State] string _metricsText = "18 ms · 24 FPS · QOI";
+    [State] string _scaleLabel = "适应窗口";
+    [State] string _cursorLabel = "本地光标";
+    [State] bool _viewOnly;
+    [State] bool _softwareRender;
+
+    [State] bool _fileWindowOpen;
+    [State] bool _settingsOpen;
+    [State] IReadOnlyList<FileRow> _pendingFiles = [];
+    [State] IReadOnlyList<TransferRow> _transferTasks = [];
+
+    int ActiveTransferCount => TransferTasks.Count;
+
+    protected override void OnMount() {
+        ServerUrl = Program.DefaultServerUrl;
+        DraftServerUrl = ServerUrl;
+        SoftwareRender = Program.ForceSoftwareRender;
+
+        if (ServerUrl.Length > 0) {
+            RelayStatusText = "已配置中继";
+        }
+
+        if (Program.StartupRole == "controller") {
+            View = AppView.ControllerConnect;
+        } else if (Program.StartupRole == "host") {
+            View = AppView.Host;
+        }
+    }
+
+    void GoController() => View = AppView.ControllerConnect;
+    void GoHost() => View = AppView.Host;
+
+    void OnRememberRoleChanged(bool value) => RememberRole = value;
+    void OnTargetPairCodeChanged(string? value) => TargetPairCode = value ?? string.Empty;
+    void OnDraftServerUrlChanged(string? value) => DraftServerUrl = value ?? string.Empty;
+    void OnAllowControlChanged(bool value) => AllowControl = value;
+    void OnAllowFileReceiveChanged(bool value) => AllowFileReceive = value;
+    void OnSoftwareRenderChanged(bool value) => SoftwareRender = value;
+
+    void OpenSettings() {
+        DraftServerUrl = ServerUrl;
+        SettingsOpen = true;
+    }
+
+    void CloseSettings() => SettingsOpen = false;
+    void OnSettingsOpenChanged(bool open) => SettingsOpen = open;
+
+    void SaveSettings() {
+        ServerUrl = DraftServerUrl.Trim();
+        RelayStatusText = ServerUrl.Length > 0 ? "已配置中继" : "未连接中继";
+        SettingsOpen = false;
+    }
+
+    void SaveInitialServerUrl() {
+        var trimmed = DraftServerUrl.Trim();
+        if (trimmed.Length == 0) {
+            return;
+        }
+
+        ServerUrl = trimmed;
+        RelayStatusText = "已配置中继";
+    }
+
+    void StartRemoteSession() {
+        var cleaned = TargetPairCode.Replace(" ", string.Empty).Replace("-", string.Empty);
+        if (cleaned.Length < 6) {
+            ConnectError = "请输入有效的临时配对码";
+            return;
+        }
+
+        ConnectError = string.Empty;
+        View = AppView.ControllerSession;
+    }
+
+    void DisconnectControllerSession() => View = AppView.ControllerConnect;
+    void ToggleScaleMode() => ScaleLabel = ScaleLabel == "适应窗口" ? "1:1" : "适应窗口";
+    void ToggleCursorMode() => CursorLabel = CursorLabel == "本地光标" ? "远端光标" : "本地光标";
+    void ToggleViewOnly() => ViewOnly = !ViewOnly;
+
+    void CopyPairCode() {
+        _ = Platform.Clipboard.SetTextAsync(LocalPairCode.Replace(" ", string.Empty));
+    }
+
+    void RefreshPairCode() {
+        var r = Random.Shared;
+        LocalPairCode = $"{r.Next(100, 999)} {r.Next(100, 999)} {r.Next(100, 999)}";
+        PairTtlText = "05:00";
+    }
+
+    void SimulateIncomingAssist() => ConsentModalOpen = true;
+    void OnConsentModalOpenChanged(bool open) => ConsentModalOpen = open;
+
+    void ApproveAssist() {
+        ConsentModalOpen = false;
+        HostSessionActive = true;
+    }
+
+    void DenyAssist() => ConsentModalOpen = false;
+    void DisconnectHostSession() => HostSessionActive = false;
+
+    void OpenFileWindow() => FileWindowOpen = true;
+    void OnFileWindowOpenChanged(bool open) => FileWindowOpen = open;
+    void ClearPendingFiles() => PendingFiles = [];
+
+    void SendPendingFiles() {
+        if (PendingFiles.Count == 0) {
+            return;
+        }
+
+        var next = new List<TransferRow>(TransferTasks);
+        foreach (var f in PendingFiles) {
+            next.Add(new TransferRow(Guid.NewGuid(), "发送", f.Name, "等待对方确认"));
+        }
+
+        Reactive.Batch(() => {
+            TransferTasks = next;
+            PendingFiles = [];
+        });
+    }
+}

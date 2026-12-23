@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>RemoteDeck.App</RootNamespace>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AwAUIMarkupBuiltInNamespaces>none</AwAUIMarkupBuiltInNamespaces>
+    <DefaultServerUrl Condition="'$(DefaultServerUrl)' == ''"></DefaultServerUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>DefaultServerUrl</_Parameter1>
+      <_Parameter2>$(DefaultServerUrl)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="AwAUI.Desktop.App" />
+    <PackageReference Include="AwAUI.Markup" />
+    <PackageReference Include="AwAUI.Shadcn" />
+    <PackageReference Include="AwAUI.Tailwind" />
+    <PackageReference Include="AwAUI.Icons.Lucide" />
+    <PackageReference Include="AwAUI.DevTools" Condition="'$(Configuration)' == 'Debug'" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\RemoteDeck.Protocol\RemoteDeck.Protocol.csproj" />
+    <ProjectReference Include="..\RemoteDeck.Codec\RemoteDeck.Codec.csproj" />
+    <ProjectReference Include="..\RemoteDeck.FileTransfer\RemoteDeck.FileTransfer.csproj" />
+    <ProjectReference Include="..\RemoteDeck.Capture\RemoteDeck.Capture.csproj" />
+    <ProjectReference Include="..\RemoteDeck.Input\RemoteDeck.Input.csproj" />
+    <ProjectReference Include="..\RemoteDeck.Clipboard\RemoteDeck.Clipboard.csproj" />
+    <ProjectReference Include="..\RemoteDeck.Session\RemoteDeck.Session.csproj" />
+  </ItemGroup>
+</Project>

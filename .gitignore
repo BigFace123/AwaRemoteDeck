@@ -1,0 +1,29 @@
+# .NET / IDE build artifacts
+bin/
+obj/
+out/
+publish/
+artifacts/
+TestResults/
+*.user
+*.suo
+*.pdb
+*.nupkg
+.vs/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Runtime state and secrets
+server.json
+server.json.tmp
+totp-setup.txt
+totp-setup.svg
+*.jsonl
+data/
+*.local.json
+
+# Public repo exclusions
+docs/awaui-*.md
+PUBLISH_TASK.md

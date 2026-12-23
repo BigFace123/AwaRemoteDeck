@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <RootNamespace>RemoteDeck.Codec</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Sdcb.SimdCodecs.Abstractions" />
+    <PackageReference Include="Sdcb.SimdCodecs.Qoi" />
+    <PackageReference Include="Sdcb.SimdCodecs.Webp" />
+    <PackageReference Include="Sdcb.SimdCodecs.Jpeg" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\RemoteDeck.Protocol\RemoteDeck.Protocol.csproj" />
+  </ItemGroup>
+</Project>

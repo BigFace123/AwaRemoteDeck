@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RemoteDeck 管理台</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="login-view" class="center-screen">
+    <div class="login-card">
+      <h1>RemoteDeck 管理台</h1>
+      <p class="muted">请输入验证器中的动态口令</p>
+      <form id="login-form" autocomplete="off">
+        <input id="totp-input" type="text" inputmode="numeric" maxlength="10" placeholder="000000" aria-label="动态口令" />
+        <div id="login-error" class="error-text hidden" role="alert"></div>
+        <button id="login-btn" type="submit" class="btn btn-primary full-width">验证并进入</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="dashboard-view" class="hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="brand">RemoteDeck</span>
+        <span id="service-badge" class="badge badge-ok">● 运行中</span>
+        <span class="muted tabular">在线会话 <strong id="top-session-count">0</strong></span>
+      </div>
+      <div class="topbar-right">
+        <label class="switch-label">
+          <input id="pair-toggle" type="checkbox" checked />
+          <span id="pair-toggle-text">允许生成新配对码</span>
+        </label>
+        <button id="logout-btn" type="button" class="btn btn-outline">退出登录</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="panel">
+        <div class="panel-header">
+          <h2>概览与全局限速</h2>
+          <span class="muted tabular">实时速率 <strong id="relay-rate">0 B/s</strong> · 累计 <strong id="relay-total">0 B</strong></span>
+        </div>
+        <div class="inline-form">
+          <label>总上限 (Kbps)
+            <input id="bw-kbps" type="number" min="256" step="256" class="tabular" />
+          </label>
+          <label>文件保底 (%)
+            <input id="file-share" type="number" min="5" max="50" step="1" class="tabular" />
+          </label>
+          <button id="save-bw-btn" type="button" class="btn btn-primary">保存限速</button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2>活跃会话</h2>
+          <span id="session-count-label" class="muted tabular">0 个</span>
+        </div>
+        <div id="sessions-empty" class="empty">当前无活跃会话</div>
+        <table id="sessions-table" class="hidden">
+          <thead>
+            <tr><th>会话 ID</th><th>主控来源</th><th>被控来源</th><th>时长</th><th>已转发</th><th>数据通道</th><th>操作</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2>当前配对码</h2>
+          <span id="pair-count-label" class="muted tabular">0 个</span>
+        </div>
+        <div id="pairs-empty" class="empty">当前无未过期配对码</div>
+        <table id="pairs-table" class="hidden">
+          <thead>
+            <tr><th>配对码</th><th>申请来源</th><th>被控名称</th><th>剩余有效期</th><th>试错次数</th><th>状态</th><th>操作</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2>IP 封禁列表与防爆破规则</h2>
+          <span id="ban-count-label" class="muted tabular">0 个</span>
+        </div>
+        <div class="inline-form">
+          <label>窗口 (秒)
+            <input id="ban-window" type="number" min="10" max="600" class="tabular" />
+          </label>
+          <label>阈值 (次)
+            <input id="ban-max" type="number" min="1" max="100" class="tabular" />
+          </label>
+          <label>首档封禁 (分钟)
+            <input id="ban-minutes" type="number" min="1" max="1440" class="tabular" />
+          </label>
+          <button id="save-ban-btn" type="button" class="btn btn-outline">保存策略</button>
+        </div>
+        <div id="bans-empty" class="empty">当前无被封禁来源</div>
+        <table id="bans-table" class="hidden">
+          <thead>
+            <tr><th>来源 IP / /64</th><th>原因摘要</th><th>失败次数</th><th>剩余倒计时</th><th>操作</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2>近期日志</h2>
+          <select id="log-filter" aria-label="日志筛选">
+            <option value="all">全部</option>
+            <option value="session">会话</option>
+            <option value="pair">配对</option>
+            <option value="ban">封禁</option>
+            <option value="auth">鉴权</option>
+            <option value="proto">协议</option>
+            <option value="config">配置</option>
+          </select>
+        </div>
+        <div id="logs-empty" class="empty">暂无日志</div>
+        <table id="logs-table" class="hidden">
+          <thead>
+            <tr><th>时间</th><th>类型</th><th>来源</th><th>详情</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </section>
+    </main>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>

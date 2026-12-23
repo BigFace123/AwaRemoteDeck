@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <RootNamespace>RemoteDeck.Input</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="SharpHook" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\RemoteDeck.Protocol\RemoteDeck.Protocol.csproj" />
+  </ItemGroup>
+</Project>

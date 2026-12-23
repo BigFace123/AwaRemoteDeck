@@ -1,0 +1,23 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="AwAUI.Desktop.App" Version="0.3.8" />
+    <PackageVersion Include="AwAUI.Markup" Version="0.3.8" />
+    <PackageVersion Include="AwAUI.Shadcn" Version="0.3.8" />
+    <PackageVersion Include="AwAUI.Tailwind" Version="0.3.8" />
+    <PackageVersion Include="AwAUI.Icons.Lucide" Version="0.3.8" />
+    <PackageVersion Include="AwAUI.DevTools" Version="0.3.8" />
+    <PackageVersion Include="AwAUI.Headless" Version="0.3.8" />
+    <PackageVersion Include="Sdcb.SimdCodecs.Abstractions" Version="2.1.0" />
+    <PackageVersion Include="Sdcb.SimdCodecs.Qoi" Version="2.1.0" />
+    <PackageVersion Include="Sdcb.SimdCodecs.Webp" Version="2.1.0" />
+    <PackageVersion Include="Sdcb.SimdCodecs.Jpeg" Version="2.1.0" />
+    <PackageVersion Include="SharpHook" Version="8.0.3" />
+    <PackageVersion Include="Microsoft.Extensions.FileProviders.Embedded" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+</Project>

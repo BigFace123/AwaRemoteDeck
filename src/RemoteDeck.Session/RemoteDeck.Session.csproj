@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <RootNamespace>RemoteDeck.Session</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\RemoteDeck.Protocol\RemoteDeck.Protocol.csproj" />
+    <ProjectReference Include="..\RemoteDeck.Codec\RemoteDeck.Codec.csproj" />
+    <ProjectReference Include="..\RemoteDeck.FileTransfer\RemoteDeck.FileTransfer.csproj" />
+  </ItemGroup>
+</Project>

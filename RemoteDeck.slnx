@@ -1,0 +1,19 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RemoteDeck.Protocol/RemoteDeck.Protocol.csproj" />
+    <Project Path="src/RemoteDeck.RelayServer/RemoteDeck.RelayServer.csproj" />
+    <Project Path="src/RemoteDeck.Codec/RemoteDeck.Codec.csproj" />
+    <Project Path="src/RemoteDeck.FileTransfer/RemoteDeck.FileTransfer.csproj" />
+    <Project Path="src/RemoteDeck.Capture/RemoteDeck.Capture.csproj" />
+    <Project Path="src/RemoteDeck.Input/RemoteDeck.Input.csproj" />
+    <Project Path="src/RemoteDeck.Clipboard/RemoteDeck.Clipboard.csproj" />
+    <Project Path="src/RemoteDeck.Session/RemoteDeck.Session.csproj" />
+    <Project Path="src/RemoteDeck.App/RemoteDeck.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RemoteDeck.Protocol.Tests/RemoteDeck.Protocol.Tests.csproj" />
+    <Project Path="tests/RemoteDeck.RelayServer.Tests/RemoteDeck.RelayServer.Tests.csproj" />
+    <Project Path="tests/RemoteDeck.FileTransfer.Tests/RemoteDeck.FileTransfer.Tests.csproj" />
+    <Project Path="tests/RemoteDeck.Codec.Tests/RemoteDeck.Codec.Tests.csproj" />
+  </Folder>
+</Solution>

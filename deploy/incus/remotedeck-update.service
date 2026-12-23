@@ -1,0 +1,8 @@
+[Unit]
+Description=Update RemoteDeck RelayServer Incus container from GHCR
+After=network-online.target incus.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/update-remotedeck-relay.sh
